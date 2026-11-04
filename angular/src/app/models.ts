@@ -8,6 +8,7 @@ export interface Product {
   rating: number;
   reviews: number;
   image: string;
+  gallery?: string[];
   badge?: string;
   description: string;
   sizes: string[];

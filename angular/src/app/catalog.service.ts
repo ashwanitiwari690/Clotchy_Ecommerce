@@ -69,6 +69,9 @@ const toProduct = (p: Record<string, any>): Product => {
   const sizes = [...new Set<string>((p['variants'] ?? []).map((v: Record<string, any>) => v['size']).filter(Boolean))];
   const colors = [...new Set<string>((p['variants'] ?? []).map((v: Record<string, any>) => v['color']).filter(Boolean))];
   const salePrice = p['salePrice'] != null ? Number(p['salePrice']) : null;
+  const gallery = Array.isArray(p['gallery'])
+    ? p['gallery'].filter((img: any) => typeof img === 'string' && img.trim().length > 0)
+    : [];
 
   return {
     id: p['id'],
@@ -80,6 +83,7 @@ const toProduct = (p: Record<string, any>): Product => {
     rating: Number(p['rating']) || 0,
     reviews: p['reviewCount'] ?? 0,
     image: p['mainImage'] ?? '',
+    gallery,
     badge: p['bestSeller'] ? 'BEST SELLER' : p['featured'] ? 'FEATURED' : undefined,
     description: p['description'] || p['shortDescription'] || '',
     sizes: sizes.length ? sizes : ['Free Size'],

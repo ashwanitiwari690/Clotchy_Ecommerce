@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -19,6 +19,19 @@ import { Product } from '../models';
 export class ProductDetailComponent {
   readonly product = signal<Product | undefined>(undefined);
   readonly loading = signal(true);
+
+  selectedImage = signal('');
+
+  readonly galleryImages = computed(() => {
+    const p = this.product();
+    if (!p) return [];
+    const set = new Set<string>();
+    if (p.image) set.add(p.image);
+    for (const img of p.gallery ?? []) {
+      if (img) set.add(img);
+    }
+    return Array.from(set);
+  });
 
   selectedSize = signal('');
   selectedColor = signal('');
@@ -50,6 +63,7 @@ export class ProductDetailComponent {
       this.catalog.getProduct(id).subscribe({
         next: (product) => {
           this.product.set(product);
+          this.selectedImage.set(product.image);
           this.selectedSize.set(product.sizes[0] ?? '');
           this.selectedColor.set(product.colors[0] ?? '');
           this.quantity.set(1);
@@ -117,6 +131,10 @@ export class ProductDetailComponent {
         this.reviewError.set(err.error?.message ?? 'Could not submit your review. Please try again.');
       },
     });
+  }
+
+  selectImage(img: string): void {
+    this.selectedImage.set(img);
   }
 
   addToCart(): void {
