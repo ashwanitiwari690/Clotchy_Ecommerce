@@ -4,6 +4,7 @@ import { CatalogService } from '../catalog.service';
 
 interface CollectionView {
   name: string;
+  slug: string;
   image: string;
   subtitle: string;
 }
@@ -22,7 +23,7 @@ export class CollectionsComponent {
   constructor(private catalog: CatalogService) {
     this.catalog.getCollections().subscribe((collections) => {
       this.collections.set(
-        collections.map((c) => ({ name: c.name, image: c.image ?? '', subtitle: (c.description ?? '').toUpperCase() })),
+        collections.map((c) => ({ name: c.name, slug: c.slug, image: c.image ?? '', subtitle: (c.description ?? '').toUpperCase() })),
       );
     });
   }

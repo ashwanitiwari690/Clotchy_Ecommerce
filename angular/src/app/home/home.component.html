@@ -18,7 +18,7 @@
   <div class="section-heading"><span></span><h2>SHOP BY CATEGORY</h2><span></span></div>
   <div class="container category-grid">
     @for (cat of home()?.categories ?? []; track cat.id) {
-      <a class="category-card" routerLink="/products" [queryParams]="{category: cat.name}">
+      <a class="category-card" routerLink="/products" [queryParams]="{category: cat.slug}">
         @if (cat.image) { <img class="category-image" [src]="cat.image" [alt]="cat.name" loading="lazy"> }
         <strong>{{ cat.name }}</strong>
       </a>
@@ -30,7 +30,7 @@
   <div class="section-heading"><span></span><h2>EXPLORE OUR COLLECTIONS</h2><span></span></div>
   <div class="container collection-grid">
     @for (collection of home()?.collections ?? []; track collection.id) {
-      <a class="collection-card" routerLink="/products" [queryParams]="{collection: collection.name}">
+      <a class="collection-card" routerLink="/products" [queryParams]="{collection: collection.slug}">
         <img [src]="collection.image" [alt]="collection.name" loading="lazy">
         <div class="collection-overlay">
           <small>{{ collection.shortDescription }}</small>
