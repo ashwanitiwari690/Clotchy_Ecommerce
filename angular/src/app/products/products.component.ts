@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, effect, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ProductCardComponent } from '../product-card/product-card.component';
-import { CatalogService, ProductFilters } from '../catalog.service';
+import { CatalogService, CategoryDto, CollectionDto, ProductFilters } from '../catalog.service';
 import { Product } from '../models';
 
 const toSlug = (value: string) => value.toLowerCase().trim().replace(/\s+/g, '-');
@@ -15,6 +15,8 @@ const toSlug = (value: string) => value.toLowerCase().trim().replace(/\s+/g, '-'
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProductsComponent {
+  categories = signal<CategoryDto[]>([]);
+  collections = signal<CollectionDto[]>([]);
   category = signal('');
   collection = signal('');
   search = signal('');
@@ -23,6 +25,13 @@ export class ProductsComponent {
   filtered = signal<Product[]>([]);
 
   constructor(private catalog: CatalogService, route: ActivatedRoute) {
+    this.catalog.getCategories().subscribe({
+      next: (cats) => this.categories.set(cats),
+    });
+    this.catalog.getCollections().subscribe({
+      next: (cols) => this.collections.set(cols),
+    });
+
     route.queryParamMap.subscribe((params) => {
       this.category.set(params.get('category') ?? '');
       this.collection.set(params.get('collection') ?? '');
@@ -35,18 +44,46 @@ export class ProductsComponent {
     // Re-fetches from the API whenever any filter signal changes (query-param
     // driven or from the filter buttons below), instead of filtering a
     // preloaded array client-side.
-    effect(() => {
+    effect((onCleanup) => {
       const filters: ProductFilters = {
-        category: this.category() ? toSlug(this.category()) : undefined,
-        collection: this.collection() ? toSlug(this.collection()) : undefined,
-        search: this.search() || undefined,
+        category: this.category().trim() || undefined,
+        collection: this.collection().trim() || undefined,
+        search: this.search().trim() || undefined,
         sort: this.sort(),
       };
       this.loading.set(true);
-      this.catalog.getProducts(filters).subscribe((products) => {
-        this.filtered.set(products);
-        this.loading.set(false);
+      const sub = this.catalog.getProducts(filters).subscribe({
+        next: (products) => {
+          this.filtered.set(products);
+          this.loading.set(false);
+        },
+        error: () => {
+          this.filtered.set([]);
+          this.loading.set(false);
+        },
       });
+      onCleanup(() => sub.unsubscribe());
     });
+  }
+
+  isSelected(selectedValue: string, item: { slug: string; name: string }): boolean {
+    const current = selectedValue.trim().toLowerCase();
+    if (!current) return false;
+    const itemSlug = item.slug.toLowerCase();
+    return current === itemSlug || current === item.name.toLowerCase() || toSlug(current) === itemSlug;
+  }
+
+  toggleCategory(cat: CategoryDto): void {
+    this.category.set(this.isSelected(this.category(), cat) ? '' : cat.slug);
+  }
+
+  toggleCollection(col: CollectionDto): void {
+    this.collection.set(this.isSelected(this.collection(), col) ? '' : col.slug);
+  }
+
+  resetFilters(): void {
+    this.category.set('');
+    this.collection.set('');
+    this.search.set('');
   }
 }
