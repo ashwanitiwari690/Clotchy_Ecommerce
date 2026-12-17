@@ -51,7 +51,17 @@ export class CartService {
     if (index >= 0) {
       next[index] = { ...next[index], quantity: next[index].quantity + 1 };
     } else {
-      next.push({ ...product, quantity: 1, selectedSize: size, selectedColor: color });
+      const normalizedColor = color.trim().toLowerCase().replace(/\s+/g, ' ');
+      const colorImage = product.colorImages?.find(
+        c => c.color.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedColor
+      )?.images[0];
+      next.push({
+        ...product,
+        image: colorImage ?? product.image,
+        quantity: 1,
+        selectedSize: size,
+        selectedColor: color,
+      });
     }
     this.save(next);
   }

@@ -1,3 +1,8 @@
+export interface ProductColorImages {
+  color: string;
+  images: string[];
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -9,6 +14,7 @@ export interface Product {
   reviews: number;
   image: string;
   gallery?: string[];
+  colorImages?: ProductColorImages[];
   badge?: string;
   description: string;
   sizes: string[];

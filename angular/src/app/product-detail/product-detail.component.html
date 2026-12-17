@@ -8,7 +8,7 @@
   <div class="detail-grid">
     <div class="gallery">
       <div class="main-image">
-        <img [src]="selectedImage() || product.image" [alt]="product.name" fetchpriority="high">
+        <img [src]="selectedImage() || galleryImages()[0] || product.image" [alt]="product.name" fetchpriority="high">
       </div>
       @if (galleryImages().length > 0) {
         <div class="thumbs">
@@ -17,7 +17,7 @@
               [src]="img"
               [alt]="product.name"
               loading="lazy"
-              [class.active]="(selectedImage() || product.image) === img"
+              [class.active]="(selectedImage() || galleryImages()[0] || product.image) === img"
               (click)="selectImage(img)">
           }
         </div>
@@ -37,7 +37,7 @@
       </div>
       <div class="option"><strong>COLOR</strong>
         <div class="colors">@for (color of product.colors; track color) { <button
-            [class.active]="selectedColor() === color" (click)="selectedColor.set(color)">{{ color }}</button> }</div>
+            [class.active]="selectedColor() === color" (click)="selectColor(color)">{{ color }}</button> }</div>
       </div>
       <div class="buy-row">
         <div class="qty"><button (click)="changeQuantity(-1)">−</button><span>{{ quantity() }}</span><button

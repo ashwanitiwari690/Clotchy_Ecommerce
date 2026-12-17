@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { IconDirective } from '@coreui/icons-angular';
@@ -9,6 +9,17 @@ import { CollectionService } from '../collections/collection.service';
 import { placeholderImage } from '../../core/models/common.model';
 import { ToastService } from '../../layout/toasts/toast.service';
 import { UploadedImage } from '../../shared/components/image-uploader/image-uploader.component';
+
+interface ColorImageGroup {
+  id: string;
+  color: string;
+  images: UploadedImage[];
+}
+
+interface ColorImagesPayload {
+  color: string;
+  images: string[];
+}
 
 @Component({
   selector: 'app-product-form',
@@ -31,9 +42,29 @@ export class ProductFormComponent {
   readonly productId = this.route.snapshot.paramMap.get('id');
   readonly isEdit = !!this.productId;
 
+  private nextColorGroupId = 0;
+
   mainImage = signal<UploadedImage[]>([]);
-  galleryImages = signal<UploadedImage[]>([]);
   thumbnailImage = signal<UploadedImage[]>([]);
+  colorImageGroups = signal<ColorImageGroup[]>([this.createColorGroup()]);
+
+  colorSuggestions = computed(() => {
+    const seen = new Set<string>();
+    const result: string[] = [];
+    const candidates = [
+      ...this.colorImageGroups().map((g) => g.color),
+      ...this.variants().map((v) => v.color ?? ''),
+    ];
+    for (const raw of candidates) {
+      const trimmed = raw.trim();
+      const key = trimmed.toLowerCase();
+      if (trimmed && !seen.has(key)) {
+        seen.add(key);
+        result.push(trimmed);
+      }
+    }
+    return result;
+  });
 
   form = this.fb.nonNullable.group({
     name: ['', Validators.required],
@@ -104,9 +135,9 @@ export class ProductFormComponent {
           featured: product.featured,
           bestSeller: product.bestSeller,
         });
-        this.mainImage.set([{ url: product.mainImage, name: product.name }]);
-        this.thumbnailImage.set([{ url: product.thumbnail, name: product.name }]);
-        this.galleryImages.set(product.gallery.map((url, i) => ({ url, name: `${product.name} ${i + 1}` })));
+        this.mainImage.set(product.mainImage ? [{ url: product.mainImage, name: product.name }] : []);
+        this.thumbnailImage.set(product.thumbnail ? [{ url: product.thumbnail, name: product.name }] : []);
+        this.colorImageGroups.set(this.parseGalleryToColorGroups(product.gallery, product.name));
         this.variants.set(product.variants);
       });
     }
@@ -145,14 +176,121 @@ export class ProductFormComponent {
     this.variants.update((list) => list.filter((v) => v.id !== id));
   }
 
+  private createColorGroup(color = '', images: UploadedImage[] = []): ColorImageGroup {
+    return { id: `color-group-${++this.nextColorGroupId}`, color, images };
+  }
+
+  addColorGroup(): void {
+    this.colorImageGroups.update((groups) => [...groups, this.createColorGroup()]);
+  }
+
+  removeColorGroup(id: string): void {
+    this.colorImageGroups.update((groups) => groups.filter((g) => g.id !== id));
+  }
+
+  updateColorGroupName(id: string, color: string): void {
+    this.colorImageGroups.update((groups) => groups.map((g) => (g.id === id ? { ...g, color } : g)));
+  }
+
+  updateColorGroupImages(id: string, images: UploadedImage[]): void {
+    this.colorImageGroups.update((groups) => groups.map((g) => (g.id === id ? { ...g, images } : g)));
+  }
+
+  private parseGalleryToColorGroups(gallery: string[], productName: string): ColorImageGroup[] {
+    const byColor = new Map<string, { color: string; urls: string[] }>();
+    const untaggedUrls: string[] = [];
+
+    for (const raw of gallery) {
+      const trimmed = raw?.trim();
+      if (!trimmed) continue;
+      if (trimmed.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(trimmed) as { color?: unknown; url?: unknown; images?: unknown };
+          const color = typeof parsed.color === 'string' ? parsed.color.trim() : '';
+          if (color) {
+            const key = color.toLowerCase();
+            if (!byColor.has(key)) byColor.set(key, { color, urls: [] });
+            const bucket = byColor.get(key)!;
+            if (typeof parsed.url === 'string' && parsed.url.trim()) {
+              bucket.urls.push(parsed.url.trim());
+            } else if (Array.isArray(parsed.images)) {
+              for (const img of parsed.images) {
+                if (typeof img === 'string' && img.trim()) bucket.urls.push(img.trim());
+              }
+            }
+            continue;
+          }
+        } catch {
+          // Not JSON; fall through as plain image URL
+        }
+      }
+      untaggedUrls.push(trimmed);
+    }
+
+    const groups: ColorImageGroup[] = Array.from(byColor.values()).map((entry) =>
+      this.createColorGroup(
+        entry.color,
+        entry.urls.map((url, idx) => ({ url, name: `${entry.color} ${idx + 1}` })),
+      ),
+    );
+
+    if (untaggedUrls.length > 0) {
+      groups.push(
+        this.createColorGroup(
+          '',
+          untaggedUrls.map((url, idx) => ({ url, name: `${productName} ${idx + 1}` })),
+        ),
+      );
+    }
+
+    return groups.length > 0 ? groups : [this.createColorGroup()];
+  }
+
+  private buildColorImagesPayload(): ColorImagesPayload[] | null {
+    const result: ColorImagesPayload[] = [];
+    const seen = new Set<string>();
+
+    for (const group of this.colorImageGroups()) {
+      const color = group.color.trim();
+      const images = group.images.map((img) => img.url).filter(Boolean);
+
+      if (!color && images.length === 0) continue;
+      if (!color) {
+        this.toast.error('Please enter a color name for every color image group.');
+        return null;
+      }
+      if (images.length === 0) {
+        this.toast.error(`Please upload at least one image for color "${color}" or remove it.`);
+        return null;
+      }
+
+      const key = color.toLowerCase();
+      if (seen.has(key)) {
+        this.toast.error(`Duplicate color "${color}". Please keep all images for a color in one group.`);
+        return null;
+      }
+      seen.add(key);
+      result.push({ color, images });
+    }
+
+    return result;
+  }
+
   save(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       this.toast.error('Please fill in all required fields.');
       return;
     }
+    const colorImages = this.buildColorImagesPayload();
+    if (!colorImages) return;
+
     const raw = this.form.getRawValue();
     const slug = raw.urlSlug || raw.name.toLowerCase().replace(/\s+/g, '-');
+    const firstColorImage = colorImages[0]?.images[0];
+    const gallery = colorImages.flatMap((group) =>
+      group.images.map((url) => JSON.stringify({ color: group.color, url })),
+    );
 
     const payload = {
       name: raw.name,
@@ -172,9 +310,9 @@ export class ProductFormComponent {
       lowStockThreshold: Number(raw.lowStockThreshold),
       availability: raw.availability,
       allowBackorder: raw.allowBackorder,
-      mainImage: this.mainImage()[0]?.url ?? placeholderImage(slug, 700, 900),
-      thumbnail: this.thumbnailImage()[0]?.url ?? this.mainImage()[0]?.url ?? placeholderImage(slug + '-thumb', 200, 200),
-      gallery: this.galleryImages().map((g) => g.url),
+      mainImage: this.mainImage()[0]?.url ?? firstColorImage ?? placeholderImage(slug, 700, 900),
+      thumbnail: this.thumbnailImage()[0]?.url ?? this.mainImage()[0]?.url ?? firstColorImage ?? placeholderImage(slug + '-thumb', 200, 200),
+      gallery,
       variants: this.variants(),
       metaTitle: raw.metaTitle,
       metaDescription: raw.metaDescription,

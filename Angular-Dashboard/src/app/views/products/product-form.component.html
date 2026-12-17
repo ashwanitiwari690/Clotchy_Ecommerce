@@ -107,17 +107,75 @@
   <div class="card">
     <div class="card-header fw-semibold">Product Images</div>
     <div class="card-body row g-3">
-      <div class="col-md-4">
+      <div class="col-md-6">
         <label class="form-label">Main Image</label>
         <app-image-uploader [multiple]="false" [images]="mainImage()" (imagesChange)="mainImage.set($event)" />
       </div>
-      <div class="col-md-4">
+      <div class="col-md-6">
         <label class="form-label">Thumbnail</label>
         <app-image-uploader [multiple]="false" [images]="thumbnailImage()" (imagesChange)="thumbnailImage.set($event)" />
       </div>
-      <div class="col-md-4">
-        <label class="form-label">Gallery Images</label>
-        <app-image-uploader [multiple]="true" [images]="galleryImages()" (imagesChange)="galleryImages.set($event)" />
+
+      <div class="col-12">
+        <hr class="my-2" />
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <label class="form-label mb-0 fw-semibold">Images by Color</label>
+            <div class="small text-body-secondary">Enter a color name (e.g. Navy Blue, Black) and upload multiple images for that color.</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-primary" (click)="addColorGroup()">
+            <svg cIcon name="cilPlus" class="me-1"></svg> Add Color
+          </button>
+        </div>
+
+        <div class="d-flex flex-column gap-3">
+          @for (group of colorImageGroups(); track group.id; let i = $index) {
+            <div class="border rounded p-3 bg-body-tertiary">
+              <div class="row g-3 align-items-start">
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Color {{ i + 1 }}</label>
+                  <div class="input-group">
+                    <input
+                      type="text"
+                      class="form-control"
+                      [value]="group.color"
+                      (input)="updateColorGroupName(group.id, $any($event.target).value)"
+                      placeholder="e.g. Navy Blue, Black"
+                      list="product-color-suggestions"
+                    />
+                    <button
+                      type="button"
+                      class="btn btn-outline-danger"
+                      (click)="removeColorGroup(group.id)"
+                      title="Remove color"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+                <div class="col-md-8">
+                  <label class="form-label small fw-semibold">
+                    {{ group.color.trim() ? group.color.trim() + ' Images' : 'Color Images' }}
+                  </label>
+                  <app-image-uploader
+                    [multiple]="true"
+                    [images]="group.images"
+                    (imagesChange)="updateColorGroupImages(group.id, $event)"
+                  />
+                </div>
+              </div>
+            </div>
+          } @empty {
+            <div class="text-center text-body-secondary border rounded py-3 small">
+              No color-specific images added. Click <strong>Add Color</strong> to upload images per color.
+            </div>
+          }
+        </div>
+        <datalist id="product-color-suggestions">
+          @for (c of colorSuggestions(); track c) {
+            <option [value]="c"></option>
+          }
+        </datalist>
       </div>
     </div>
   </div>
@@ -132,7 +190,7 @@
         </div>
         <div class="col-md-3">
           <label class="form-label small">Color</label>
-          <input type="text" class="form-control" formControlName="variantColor" placeholder="e.g. Black" />
+          <input type="text" class="form-control" formControlName="variantColor" placeholder="e.g. Black" list="product-color-suggestions" />
         </div>
         <div class="col-md-3">
           <label class="form-label small">Material</label>

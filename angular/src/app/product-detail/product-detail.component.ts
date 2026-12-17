@@ -8,6 +8,8 @@ import { AuthService } from '../auth.service';
 import { ReviewService, ProductReview } from '../review.service';
 import { Product } from '../models';
 
+const normalizeColor = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
+
 @Component({
   selector: 'app-product-detail',
   standalone: true,
@@ -25,6 +27,15 @@ export class ProductDetailComponent {
   readonly galleryImages = computed(() => {
     const p = this.product();
     if (!p) return [];
+    const activeColor = normalizeColor(this.selectedColor());
+    const colorEntry = activeColor
+      ? p.colorImages?.find((c) => normalizeColor(c.color) === activeColor)
+      : undefined;
+
+    if (colorEntry?.images.length) {
+      return [...new Set(colorEntry.images.filter(Boolean))];
+    }
+
     const set = new Set<string>();
     if (p.image) set.add(p.image);
     for (const img of p.gallery ?? []) {
@@ -63,9 +74,13 @@ export class ProductDetailComponent {
       this.catalog.getProduct(id).subscribe({
         next: (product) => {
           this.product.set(product);
-          this.selectedImage.set(product.image);
+          const initialColor = product.colors[0] ?? '';
           this.selectedSize.set(product.sizes[0] ?? '');
-          this.selectedColor.set(product.colors[0] ?? '');
+          this.selectedColor.set(initialColor);
+          const initialColorImages = product.colorImages?.find(
+            (c) => normalizeColor(c.color) === normalizeColor(initialColor),
+          )?.images;
+          this.selectedImage.set(initialColorImages?.[0] ?? product.image);
           this.quantity.set(1);
           this.loading.set(false);
         },
@@ -135,6 +150,18 @@ export class ProductDetailComponent {
 
   selectImage(img: string): void {
     this.selectedImage.set(img);
+  }
+
+  selectColor(color: string): void {
+    this.selectedColor.set(color);
+    const p = this.product();
+    if (!p) return;
+    const matched = p.colorImages?.find((c) => normalizeColor(c.color) === normalizeColor(color));
+    if (matched?.images.length) {
+      this.selectedImage.set(matched.images[0]);
+    } else {
+      this.selectedImage.set(p.image);
+    }
   }
 
   addToCart(): void {

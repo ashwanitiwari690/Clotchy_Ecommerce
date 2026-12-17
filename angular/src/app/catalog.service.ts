@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
-import { Product } from './models';
+import { Product, ProductColorImages } from './models';
 import { environment } from '../environments/environment';
 
 interface ApiEnvelope<T> {
@@ -67,11 +67,56 @@ const SORT_MAP: Record<string, string> = { low: 'price-asc', high: 'price-desc',
 // lightweight `Product` view model.
 const toProduct = (p: Record<string, any>): Product => {
   const sizes = [...new Set<string>((p['variants'] ?? []).map((v: Record<string, any>) => v['size']).filter(Boolean))];
-  const colors = [...new Set<string>((p['variants'] ?? []).map((v: Record<string, any>) => v['color']).filter(Boolean))];
+  const colorMap = new Map<string, { color: string; images: string[] }>();
+  const gallery: string[] = [];
+
+  for (const raw of Array.isArray(p['gallery']) ? p['gallery'] : []) {
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+
+    if (trimmed.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+        const color = typeof parsed['color'] === 'string' ? parsed['color'].trim().replace(/\s+/g, ' ') : '';
+        if (color) {
+          const key = color.toLowerCase();
+          if (!colorMap.has(key)) colorMap.set(key, { color, images: [] });
+          const bucket = colorMap.get(key)!;
+          if (typeof parsed['url'] === 'string' && parsed['url'].trim()) {
+            bucket.images.push(parsed['url'].trim());
+          } else if (Array.isArray(parsed['images'])) {
+            for (const img of parsed['images']) {
+              if (typeof img === 'string' && img.trim()) bucket.images.push(img.trim());
+            }
+          }
+          continue;
+        }
+      } catch {
+        // Not JSON; fall through as plain image URL
+      }
+    }
+
+    gallery.push(trimmed);
+  }
+
+  const colorImages: ProductColorImages[] = Array.from(colorMap.values()).filter((c) => c.images.length > 0);
+
+  const seenColors = new Set<string>();
+  const colors: string[] = [];
+  for (const rawColor of [
+    ...((p['variants'] ?? []).map((v: Record<string, any>) => v['color']).filter(Boolean) as string[]),
+    ...colorImages.map((c) => c.color),
+  ]) {
+    const trimmed = rawColor.trim().replace(/\s+/g, ' ');
+    const key = trimmed.toLowerCase();
+    if (trimmed && !seenColors.has(key)) {
+      seenColors.add(key);
+      colors.push(trimmed);
+    }
+  }
+
   const salePrice = p['salePrice'] != null ? Number(p['salePrice']) : null;
-  const gallery = Array.isArray(p['gallery'])
-    ? p['gallery'].filter((img: any) => typeof img === 'string' && img.trim().length > 0)
-    : [];
 
   return {
     id: p['id'],
@@ -84,6 +129,7 @@ const toProduct = (p: Record<string, any>): Product => {
     reviews: p['reviewCount'] ?? 0,
     image: p['mainImage'] ?? '',
     gallery,
+    colorImages,
     badge: p['bestSeller'] ? 'BEST SELLER' : p['featured'] ? 'FEATURED' : undefined,
     description: p['description'] || p['shortDescription'] || '',
     sizes: sizes.length ? sizes : ['Free Size'],
